@@ -3,6 +3,7 @@
 
 #include "MyGameInstance.h"
 #include "Student.h"
+#include "JsonObjectConverter.h"
 
 UMyGameInstance::UMyGameInstance()
 {
@@ -126,5 +127,106 @@ void UMyGameInstance::Init()
 			*StudentSource->GetName(),
 			StudentSource->GetOrder()
 		);
+	}
+
+	//이제 Json 직렬화.
+	{
+		//직렬화
+		//UObject > Json 문자열 > 파일에 저장.
+		const FString JsonDataFileName(TEXT("StudentJsonData.txt"));
+		//경로 지정.
+		FString JsonDataAbsolutePath
+			= FPaths::Combine(*SavedPath, *JsonDataFileName);
+		//경로 정리
+		FPaths::MakeStandardFilename(JsonDataAbsolutePath);
+
+		//UObject > Json 문자열.
+		//UObject > JsonObject > JsonWriter > JsonString.
+
+		TSharedRef<FJsonObject> JsonObjectSource
+			= MakeShared<FJsonObject>();
+
+		FJsonObjectConverter::UStructToJsonObject(
+			StudentSource->GetClass(),
+			StudentSource,
+			JsonObjectSource
+		);
+
+		FString JsonOutString;
+
+		//Json으로 직렬화처리를 위한 아카이브 생성 필수.
+		auto JsonWriter =
+			TJsonWriterFactory<TCHAR>::Create(&JsonOutString);
+
+		//아카이브를 활용해 Json 문자열 생성.
+		bool JsonSerializer
+			= FJsonSerializer::Serialize(JsonObjectSource, JsonWriter);
+
+		if (JsonSerializer == true)
+		{
+			//Json 문자열이 문제 없이 생성되면 파일로 저장.
+			bool fileHelper = FFileHelper::SaveStringToFile(
+				JsonOutString,
+				*JsonDataAbsolutePath
+			);
+
+			if (fileHelper == true)
+			{
+				UE_LOG(LogTemp, Log, TEXT("직렬화에 성공했습니다."));
+			}
+			else
+			{
+				UE_LOG(LogTemp, Log, TEXT("직렬화에 실패했습니다."));
+				return;
+			}
+		}
+
+		//역직렬화.
+		//File > JsonString > JsonReader > UObject
+		FString JsonInString;
+
+		bool loadFileToString
+			= FFileHelper::LoadFileToString(JsonInString, *JsonDataAbsolutePath);
+
+		if (loadFileToString == false)
+		{
+			UE_LOG(LogTemp, Log, TEXT("Json 데이터 파일 읽기에 실패했습니다."));
+			return;
+		}
+
+		//JsonReader 생성.
+		auto JsonReader 
+			= TJsonReaderFactory<TCHAR>::Create(JsonInString);
+		
+		//JsonObject 생성.
+		TSharedPtr<FJsonObject> JsonObjectDest;
+
+		bool JsonDeserialize 
+			= FJsonSerializer::Deserialize(JsonReader,JsonObjectDest);
+
+		//역직렬화 진행.
+		if (JsonDeserialize == true)
+		{
+			UE_LOG(LogTemp, Display, TEXT("역직렬화 진행에 성공했습니다. 이제 Json데이터에 접근을 시도합니다.\n"));
+
+			//테스트할 UObject.
+			UStudent* JsonStudentDest = NewObject<UStudent>();
+			bool JsonObjectConverter =
+				FJsonObjectConverter::JsonObjectToUStruct(JsonObjectDest.ToSharedRef(), JsonStudentDest->GetClass(),
+				JsonStudentDest);
+
+
+			if (JsonObjectConverter == true)
+			{
+				UE_LOG(LogTemp, Log, TEXT("[JsonData] 이름: %s, 순번: %d"),
+					*JsonStudentDest->GetName(),
+					JsonStudentDest->GetOrder());
+			}
+		}
+		else
+		{
+			UE_LOG(LogTemp, Display, TEXT("역직렬화에 실패했습니다."));
+			return;
+		}
 	}
 }

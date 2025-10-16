@@ -27,7 +27,7 @@ struct FStudentData
 
 		return Archive;
 	}
-
+	
 	int32 Order = -1;
 	FString Name = TEXT("기본이름");
 };
